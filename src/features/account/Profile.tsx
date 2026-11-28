@@ -18,14 +18,17 @@ import { triggerHaptic } from "../../shared/lib/haptics";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { registerOverlayBack } from "../../shared/lib/back";
 import TvQrSyncModal from "../settings/TvQrSyncModal";
+import FavoriteLabelsDialog, { favoriteLabelName, type FavoriteLabelsMode } from "./FavoriteLabelsDialog";
+import { favoriteLabelsKey, readFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "./favoriteLabels";
 
 /* Account changes discard cached details synchronously, before another account can paint. */
 export default function Profile({ wide, active = true }: { wide: boolean; active?: boolean }) {
-  const { accountScope, lineEpoch } = useStore();
-  return <ProfileContent key={`${accountScope}:${lineEpoch}`} wide={wide} active={active} />;
+  const { accountKey, accountScope, activeSource, lineEpoch } = useStore();
+  const labelsKey = favoriteLabelsKey(activeSource?.id ?? null, accountKey);
+  return <ProfileContent key={JSON.stringify([accountScope, lineEpoch, labelsKey])} wide={wide} active={active} labelsKey={labelsKey} />;
 }
 
-function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
+function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: boolean; labelsKey: string }) {
   const { blockReason } = useContentPreferences();
   const {
     user, setLoginOpen, logout, history, favs, postFavs, favEpCounts,
@@ -38,6 +41,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [favKind, setFavKind] = useState<"video" | "post">("video");
   const [favFilter, setFavFilter] = useState<FavoriteWatchFilter>("all");
   const [favSeriesFilter, setFavSeriesFilter] = useState<FavoriteSeriesFilter>("all");
+  const [labels, setLabels] = useState(() => readFavoriteLabels(labelsKey));
+  const [labelFilter, setLabelFilter] = useState<FavoriteLabelFilter>("all");
+  const [labelsMode, setLabelsMode] = useState<FavoriteLabelsMode | null>(null);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement>(null);
@@ -231,6 +237,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
 
   useEffect(() => {
     setFilterMenuOpen(false);
+    setLabelsMode(null);
   }, [tab, favKind, active]);
 
   useEffect(() => {
@@ -437,16 +444,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     unwatchedEpisodeCount(detail, historyById.get(id));
   const favoriteWatchStateOf = (id: number, detail: Detail) =>
     favoriteWatchState(detail, historyById.get(id));
+  const labelMatchedFavIds = useMemo(() => labelFilter === "all" ? favs : favs.filter(id => (
+    labelFilter === "untagged" ? labels.assignments[id] === undefined : labels.assignments[id] === labelFilter
+  )), [favs, labels.assignments, labelFilter]);
   const filteredFavIds = useMemo(
     () => (refreshFavorites
-      ? filterFavoriteVideoIds(favs, videoCache, favFilter, favSeriesFilter, favoriteWatchStateOf)
+      ? filterFavoriteVideoIds(labelMatchedFavIds, videoCache, favFilter, favSeriesFilter, favoriteWatchStateOf)
       : favs),
-    [refreshFavorites, favs, videoCache, favFilter, favSeriesFilter, history, favEpCounts],
+    [refreshFavorites, favs, labelMatchedFavIds, videoCache, favFilter, favSeriesFilter, historyById],
   );
   const favoriteFilterData = useMemo(() => {
     const watchCounts = { all: 0, watching: 0, watched: 0 };
     const seriesCounts = { all: 0, ongoing: 0, finished: 0 };
-    for (const id of favs) {
+    for (const id of labelMatchedFavIds) {
       const detail = videoCache[id];
       if (!detail) continue;
       const watch = favoriteWatchStateOf(id, detail);
@@ -461,7 +471,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       }
     }
     return { watchCounts, seriesCounts };
-  }, [favs, videoCache, history, favEpCounts, favFilter, favSeriesFilter]);
+  }, [labelMatchedFavIds, videoCache, historyById, favFilter, favSeriesFilter]);
   const activeFavoriteFilterLabel = favFilter === "watching" ? tr("未看完")
     : favFilter === "watched" ? tr("已看完") : "";
   const activeFavoriteFilterCount = favFilter === "watching" ? favoriteFilterData.watchCounts.watching
@@ -470,10 +480,13 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     : favSeriesFilter === "finished" ? tr("已完结") : "";
   const activeSeriesFilterCount = favSeriesFilter === "ongoing" ? favoriteFilterData.seriesCounts.ongoing
     : favSeriesFilter === "finished" ? favoriteFilterData.seriesCounts.finished : 0;
-  const activeFilterCount = (favFilter !== "all" ? 1 : 0) + (favSeriesFilter !== "all" ? 1 : 0);
+  const activeLabel = labelFilter === "untagged" ? tr("未标记")
+    : typeof labelFilter === "number" ? favoriteLabelName(labels.names, labelFilter) : "";
+  const activeFilterCount = Number(favFilter !== "all") + Number(favSeriesFilter !== "all") + Number(labelFilter !== "all");
   const activeFilterSummary = [
     favFilter !== "all" ? `${activeFavoriteFilterLabel} ${activeFavoriteFilterCount}` : "",
     favSeriesFilter !== "all" ? `${activeSeriesFilterLabel} ${activeSeriesFilterCount}` : "",
+    activeLabel,
   ].filter(Boolean).join(" · ");
   const catchUpById = new Map<number, number>();
   if (refreshFavorites) {
@@ -501,9 +514,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const hydrateIds = filterNeedsAllDetails ? favs : visibleIds;
   const hydrateKey = hydrateIds.join(",");
   const filteringHydrating = filterNeedsAllDetails && loading
-    && favs.some(id => !videoCache[id] && !failedIds.includes(id));
-  const filterFailedIds = filterNeedsAllDetails ? failedIds.filter(id => favs.includes(id)) : [];
-  const filterEmpty = filterNeedsAllDetails && (favFilter !== "all" || favSeriesFilter !== "all")
+    && labelMatchedFavIds.some(id => !videoCache[id] && !failedIds.includes(id));
+  const filterFailedIds = filterNeedsAllDetails ? failedIds.filter(id => labelMatchedFavIds.includes(id)) : [];
+  const filterEmpty = filterNeedsAllDetails && activeFilterCount > 0
     && favs.length > 0 && !loading && !filterFailedIds.length && filteredFavIds.length === 0;
   const favoriteStateUnknown = tab === "fav" && !!user && !accountSync.favoritesKnown && favs.length === 0 && postFavs.length === 0;
   const favoriteSyncFailed = favoriteStateUnknown && !accountSync.busy;
@@ -619,6 +632,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       setFavKind("video");
       setFavFilter("all");
       setFavSeriesFilter("all");
+      setLabelFilter("all");
+      setLabelsMode(null);
       setFilterMenuOpen(false);
       setSelectedIds([]);
       setRemoveOpen(false);
@@ -631,6 +646,26 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   }, []);
   const allSelected = ids.length > 0 && ids.every((id) => selectedIds.includes(id));
   const selectAll = () => setSelectedIds([...ids]);
+  const saveLabels = (next: FavoriteLabels) => {
+    try {
+      localStorage.setItem(labelsKey, JSON.stringify(next));
+      setLabels(next);
+      setLabelsMode(null);
+      return true;
+    } catch {
+      toast(tr("标签保存失败"), "info");
+      return false;
+    }
+  };
+  const assignLabel = (slot: number | null) => {
+    const assignments = { ...labels.assignments };
+    for (const id of selectedIds) {
+      if (!favs.includes(id)) continue;
+      if (slot === null) delete assignments[id];
+      else assignments[id] = slot;
+    }
+    if (saveLabels({ ...labels, assignments })) setSelectedIds([]);
+  };
   const confirmRemoveSelected = async () => {
     if (removalPending.current || !selectedIds.length) return;
     const generation = accountGeneration();
@@ -787,7 +822,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 <span data-favorite-short-total className="text-[12px] opacity-80 tabular-nums">{favoriteFilterData.seriesCounts.all}</span>
               </Button>
               {capabilities.posts && (
-                <Button aria-pressed={favKind === "post"} onClick={() => { setFavKind("post"); setFavFilter("all"); setFavSeriesFilter("all"); setSelectedIds([]); }} className="ios-filter-pill gap-1.5">
+                <Button aria-pressed={favKind === "post"} onClick={() => { setFavKind("post"); setFavFilter("all"); setFavSeriesFilter("all"); setLabelFilter("all"); setSelectedIds([]); }} className="ios-filter-pill gap-1.5">
                   <span>{tr("帖子")}</span>
                   {postFavs.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{postFavs.length}</span>}
                 </Button>
@@ -808,7 +843,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 </Button>
                 {filterMenuOpen && (
                   <div className="ios-filter-menu" role="menu" aria-label={tr("收藏筛选")} onKeyDownCapture={event => {
-                    const entries = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+                    const entries = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitem"]')];
                     const index = entries.indexOf(document.activeElement as HTMLButtonElement);
                     if (event.key === "Escape") {
                       event.preventDefault(); event.stopPropagation(); setFilterMenuOpen(false);
@@ -864,6 +899,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                         </span>
                       </Button>
                     ))}
+                    <Button role="menuitem" aria-haspopup="dialog"
+                      onClick={() => { setFilterMenuOpen(false); setLabelsMode("filter"); }}>
+                      <span>{tr("我的标签")}</span><span className="max-w-[100px] truncate">{activeLabel || tr("不限")}</span>
+                    </Button>
                     <Button onClick={() => { setFilterMenuOpen(false); filterButtonRef.current?.focus(); }}
                       className="ios-filter-menu-done">
                       {tr("完成")}
@@ -879,9 +918,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <span role="status" className="mt-1 shrink-0 block text-[12px] text-mut">{tr("正在加载全部收藏详情…")}</span>
         )}
 
-        {selectionMode && <div role="region" aria-label={tr("批量管理")} className="sticky top-0 z-20 -mx-1 mt-2 shrink-0 flex items-center gap-2 bg-bg/95 px-1 py-2 text-[13px] backdrop-blur">
+        {selectionMode && <div role="region" aria-label={tr("批量管理")} className="sticky top-0 z-20 -mx-1 mt-2 shrink-0 flex flex-wrap items-center gap-2 bg-bg/95 px-1 py-2 text-[13px] backdrop-blur">
           <span className="font-semibold text-on">{tr("已选 {0} 项", selectedIds.length)}</span>
           <Button disabled={allSelected} className="ml-auto px-2 text-primary disabled:opacity-40" onClick={selectAll}>{tr("全选")}</Button>
+          {refreshFavorites && <Button className="px-2 text-primary" onClick={() => setLabelsMode("assign")}>{tr("设置标签")}</Button>}
           <Button className="px-2 text-primary" onClick={() => { setSelectedIds([]); setRemoveError(""); }}>{tr("取消")}</Button>
           <Button variant="danger" className="rounded-(--r-ctl) px-3" onClick={() => { setRemoveError(""); setRemoveOpen(true); }}>{tr("移除")}</Button>
         </div>}
@@ -927,7 +967,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 const latestCount = detailEpisodeCount(c);
                 const unwatchedNew = tab === "fav" ? unwatchedNewEpisodes(c, progress, favEpCounts[c.id]) : 0;
                 const unwatchedLeft = tab === "fav" ? favoriteUnwatchedCount(c.id, c) : 0;
-                const tagLine = c.tags?.slice(0, 2).join(" · ");
+                const userLabel = tab === "fav" ? labels.assignments[c.id] : undefined;
+                const tagLine = typeof userLabel === "number" ? favoriteLabelName(labels.names, userLabel) : c.tags?.slice(0, 2).join(" · ");
                 const episodeTotal = latestCount || c.episode_count;
                 const catchUpCount = catchUpById.get(c.id);
                 const showUnwatched = tab === "fav" && favFilter === "watching";
@@ -966,11 +1007,11 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               sub={tr("部分收藏未能加载，筛选结果可能不完整。")} action={tr("重试")} onAction={() => setReload(n => n + 1)} />
           ) : filterEmpty ? (
             <Empty icon={<IStar size={24} />}
-              title={favFilter === "watching" ? tr("没有未看完的收藏")
+              title={!labelMatchedFavIds.length ? tr("当前标签没有收藏") : favFilter === "watching" ? tr("没有未看完的收藏")
                 : favFilter === "watched" ? tr("没有已看完的收藏")
                   : favSeriesFilter === "finished" ? tr("没有已完结的收藏") : tr("没有连载中的收藏")}
               sub={tr("当前筛选条件下没有收藏。")}
-              action={tr("查看全部收藏")} onAction={() => { setFavFilter("all"); setFavSeriesFilter("all"); }} />
+              action={tr("查看全部收藏")} onAction={() => { setFavFilter("all"); setFavSeriesFilter("all"); setLabelFilter("all"); }} />
           ) : failed.length ? (
             <Empty icon={tab === "fav" ? <IStar size={24} /> : <IClock size={24} />}
               title={tab === "fav" ? tr("收藏加载失败") : tr("观看记录加载失败")}
@@ -1005,6 +1046,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         {isMobile && <div className="shrink-0 text-center text-[12px] text-dim mt-5">{tr("HGhubX {0} · {1} 客户端", APP_VERSION, platform === "android" ? "Android" : platform === "ios" ? "iOS" : platform === "harmony" ? "HarmonyOS" : platform === "macos" ? "macOS" : platform === "linux" ? "Linux" : "Windows")}</div>}
         </div>
       </div>
+      {refreshFavorites && labelsMode && <FavoriteLabelsDialog key={labelsMode} mode={labelsMode} names={labels.names} filter={labelFilter}
+        onClose={() => setLabelsMode(null)} onManage={() => setLabelsMode("rename")} onAssign={assignLabel}
+        onRename={names => saveLabels({ ...labels, names })}
+        onFilter={next => { setLabelFilter(next); setSelectedIds([]); setLabelsMode(null); }} />}
       <Modal open={removeOpen} onClose={() => { if (!removalPending.current) setRemoveOpen(false); }} label={tr("批量移除")}>
         <div className="p-5">
           <h2 className="text-[18px] font-bold">{tab === "history" ? tr("删除所选观看历史") : tr("取消收藏所选内容")}</h2>

@@ -614,7 +614,7 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
   const s = state.current;
   const rev = snapshotRevision.current;
   return useMemo(() => ({
-    user: s.user, setUser, restoreSession, generation, logout, accountScope: `${s.key}:${s.generation}`, accountSync: s.sync,
+    user: s.user, setUser, restoreSession, generation, logout, accountKey: s.key, accountScope: `${s.key}:${s.generation}`, accountSync: s.sync,
     syncAccount, likes: s.data.likes, favs: s.data.favs, postLikes: s.data.postLikes, postFavs: s.data.postFavs, follows: s.data.follows, history: s.data.history,
     favEpCounts: s.data.favEpCounts || {}, seedFavoriteEpisodes, ackFavoriteEpisodes,
     isFav: (id: number, kind: Kind = "video") => (kind === "video" ? s.data.favs : s.data.postFavs).includes(id),
