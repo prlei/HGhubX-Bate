@@ -8,20 +8,22 @@ type Props = {
   label?: string;
   title: string;
   episode?: number;
+  hasNewEpisodes: boolean;
   editable: boolean;
   onSave: (episode: number | undefined) => boolean;
 };
 
-export default function FavoriteEpisodeRow({ tags, label, title, episode, editable, onSave }: Props) {
+export default function FavoriteEpisodeRow({ tags, label, title, episode, hasNewEpisodes, editable, onSave }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const valid = draft === "" || (draft !== null && /^[1-9][0-9]{0,2}$/.test(draft));
   const action = tr("记集数");
   return <>
     <div className="flex min-w-0 items-center gap-1 text-[13px]">
       {tags && <span className="min-w-0 truncate text-mut">{tags}</span>}
-      <button type="button" className="min-h-8 shrink-0 px-1 font-semibold text-danger tabular-nums"
+      <button type="button" className={`min-h-8 shrink-0 px-1 font-semibold tabular-nums ${episode === undefined ? "text-danger" : "text-[color:var(--p-cyan)]"}`}
         aria-label={tr("为《{0}》记集数", title)} disabled={!editable}
         onClick={() => setDraft(episode?.toString() ?? "")}>{episode ?? action}</button>
+      {hasNewEpisodes && <span className="shrink-0 text-[10px] font-bold text-danger">New</span>}
       {label && <span className="ml-auto min-w-0 truncate text-danger">{label}</span>}
     </div>
     {draft !== null && editable && <Modal open label={action} onClose={() => setDraft(null)}>

@@ -489,7 +489,20 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
     favSeriesFilter !== "all" ? `${activeSeriesFilterLabel} ${activeSeriesFilterCount}` : "",
     activeLabel,
   ].filter(Boolean).join(" · ");
-  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : filteredFavIds;
+  const newEpisodeIds = new Set<number>();
+  if (refreshFavorites) {
+    for (const id of filteredFavIds) {
+      const recorded = labels.episodes[id];
+      const detail = videoCache[id];
+      if (recorded !== undefined && detail && detailEpisodeCount(detail) > recorded && !blockReason(detail.tags)) {
+        newEpisodeIds.add(id);
+      }
+    }
+  }
+  const orderedFavIds = newEpisodeIds.size
+    ? [...newEpisodeIds, ...filteredFavIds.filter(id => !newEpisodeIds.has(id))]
+    : filteredFavIds;
+  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : orderedFavIds;
   const visibleIds = ids.slice(0, limits[limitKey]);
   const hasMore = visibleIds.length < ids.length;
   const videoCards = !showingPosts ? visibleIds.map(id => videoCache[id]).filter((card): card is Detail => !!card) : [];
@@ -997,6 +1010,7 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
                 return <div key={c.id} className="min-w-0">
                   {card}
                   <FavoriteEpisodeRow tags={tagLine} title={c.title} episode={labels.episodes[c.id]} editable={active && !selectionMode}
+                    hasNewEpisodes={newEpisodeIds.has(c.id)}
                     label={typeof userLabel === "number" ? favoriteLabelName(labels.names, userLabel) : undefined}
                     onSave={episode => saveManualEpisode(c.id, episode)} />
                 </div>;
