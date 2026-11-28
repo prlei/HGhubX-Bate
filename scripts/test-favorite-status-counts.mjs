@@ -98,7 +98,7 @@ try {
   await filterOption("watch", "watching").click();
   await waitCards(1);
   assert.deepEqual(await posterTitles.allInnerTexts(), ["更新一"]);
-  assert.deepEqual(await posterBadges.allInnerTexts(), ["可追 9 集"]);
+  assert.deepEqual(await posterBadges.allInnerTexts(), ["未看 9 集"]);
   assert.equal(await normalize(filterSummary), "筛选 2");
   assert.match(await filterButton.getAttribute("aria-label"), /未看完 1 · 连载中 1/);
   assert.equal(await normalize(filterOption("watch", "all")), "不限 3");

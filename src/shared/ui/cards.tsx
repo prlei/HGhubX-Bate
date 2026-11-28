@@ -34,7 +34,7 @@ function ScoreBadge({ score }: { score: number }) {
 }
 
 export function MediaCard({ title, cover, subtitle, badge, badgeTone = "default", cornerBadges, episode, progress, progressLabel, score, priority = false, onOpen, blockedReason, onLongPress, selectionMode = false, selected = false }: {
-  title: string; cover: string; subtitle?: string; badge?: string; badgeTone?: "default" | "update" | "catch-up"; cornerBadges?: CornerBadge[]; episode?: string; progress?: string; progressLabel?: string; score?: number; priority?: boolean; onOpen: () => void; blockedReason?: string | null;
+  title: string; cover: string; subtitle?: string; badge?: string; badgeTone?: "default" | "update"; cornerBadges?: CornerBadge[]; episode?: string; progress?: string; progressLabel?: string; score?: number; priority?: boolean; onOpen: () => void; blockedReason?: string | null;
   onLongPress?: () => void; selectionMode?: boolean; selected?: boolean;
 }) {
   const pressTimer = useRef<number | undefined>(undefined);
@@ -102,7 +102,7 @@ export function MediaCard({ title, cover, subtitle, badge, badgeTone = "default"
             <span key={item.tone} className={`ios-poster-flag is-${item.tone}`}>{item.label}</span>
           ))}
         </span>
-      ) : badge && <span className={`ios-poster-badge${badgeTone === "default" ? "" : ` is-${badgeTone}`}`}>{badge}</span>}
+      ) : badge && <span className={`ios-poster-badge${badgeTone === "update" ? " is-update" : ""}`}>{badge}</span>}
       {hasScore && <ScoreBadge score={score} />}
       {hasBottomMeta && (
         episode && progress ? (

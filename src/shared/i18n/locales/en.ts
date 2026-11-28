@@ -1,5 +1,9 @@
 const en: Record<string, string> = {
-  "可追 {0} 集": "{0} more to watch",
+  "记集数": "Record episode",
+  "为《{0}》记集数": "Record episode for “{0}”",
+  "《{0}》看到第几集？": "Which episode of “{0}” have you reached?",
+  "1–999，留空可清除": "1–999, leave blank to clear",
+  "请输入 1–999 的整数": "Enter a whole number from 1 to 999",
   "分类 {0}": "Category {0}",
   "未标记": "Untagged",
   "设置标签": "Set label",
@@ -7,7 +11,6 @@ const en: Record<string, string> = {
   "管理标签": "Manage labels",
   "清除标签": "Clear label",
   "保存": "Save",
-  "标签保存失败": "Could not save labels",
   "当前标签没有收藏": "No favorites for this label",
   " · 全{0}集": " · {0} Eps Total",
   " · 已屏蔽": " · Blocked",

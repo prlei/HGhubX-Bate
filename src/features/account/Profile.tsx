@@ -18,6 +18,7 @@ import { triggerHaptic } from "../../shared/lib/haptics";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { registerOverlayBack } from "../../shared/lib/back";
 import TvQrSyncModal from "../settings/TvQrSyncModal";
+import FavoriteEpisodeRow from "./FavoriteEpisodeRow";
 import FavoriteLabelsDialog, { favoriteLabelName, type FavoriteLabelsMode } from "./FavoriteLabelsDialog";
 import { favoriteLabelsKey, readFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "../../shared/model/favoriteLabels";
 
@@ -488,20 +489,7 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
     favSeriesFilter !== "all" ? `${activeSeriesFilterLabel} ${activeSeriesFilterCount}` : "",
     activeLabel,
   ].filter(Boolean).join(" · ");
-  const catchUpById = new Map<number, number>();
-  if (refreshFavorites) {
-    for (const id of filteredFavIds) {
-      const detail = videoCache[id];
-      const progress = historyById.get(id);
-      if (!detail || !progress || blockReason(detail.tags)) continue;
-      const remaining = unwatchedEpisodeCount(detail, progress);
-      if (remaining > 0) catchUpById.set(id, remaining);
-    }
-  }
-  const orderedFavorites = catchUpById.size
-    ? [...catchUpById.keys(), ...filteredFavIds.filter(id => !catchUpById.has(id))]
-    : filteredFavIds;
-  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : orderedFavorites;
+  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : filteredFavIds;
   const visibleIds = ids.slice(0, limits[limitKey]);
   const hasMore = visibleIds.length < ids.length;
   const videoCards = !showingPosts ? visibleIds.map(id => videoCache[id]).filter((card): card is Detail => !!card) : [];
@@ -653,9 +641,15 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
       setLabelsMode(null);
       return true;
     } catch {
-      toast(tr("标签保存失败"), "info");
+      toast(tr("保存失败，请重试"), "info");
       return false;
     }
+  };
+  const saveManualEpisode = (id: number, episode: number | undefined) => {
+    const episodes = { ...labels.episodes };
+    if (episode === undefined) delete episodes[id];
+    else episodes[id] = episode;
+    return saveLabels({ ...labels, episodes });
   };
   const assignLabel = (slot: number | null) => {
     const assignments = { ...labels.assignments };
@@ -968,16 +962,15 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
                 const unwatchedNew = tab === "fav" ? unwatchedNewEpisodes(c, progress, favEpCounts[c.id]) : 0;
                 const unwatchedLeft = tab === "fav" ? favoriteUnwatchedCount(c.id, c) : 0;
                 const userLabel = tab === "fav" ? labels.assignments[c.id] : undefined;
-                const tagLine = typeof userLabel === "number" ? favoriteLabelName(labels.names, userLabel) : c.tags?.slice(0, 2).join(" · ");
+                const tagLine = c.tags?.slice(0, 2).join(" · ");
                 const episodeTotal = latestCount || c.episode_count;
-                const catchUpCount = catchUpById.get(c.id);
                 const showUnwatched = tab === "fav" && favFilter === "watching";
-                const cardBadge = catchUpCount ? tr("可追 {0} 集", catchUpCount)
-                  : showUnwatched ? tr("未看 {0} 集", unwatchedLeft)
-                    : c.is_finished ? tr("全 {0} 集", episodeTotal) : tr("更新至 {0} 集", episodeTotal);
-                return <MediaCard key={c.id} blockedReason={reason} title={c.title} cover={c.cover} score={c.score}
-                  badge={cardBadge} badgeTone={catchUpCount ? "catch-up" : showUnwatched ? "update" : "default"}
-                  subtitle={tagLine}
+                const cardBadge = showUnwatched ? tr("未看 {0} 集", unwatchedLeft)
+                  : c.is_finished ? tr("全 {0} 集", episodeTotal) : tr("更新至 {0} 集", episodeTotal);
+                const showEpisodeRow = tab === "fav" && !reason;
+                const card = <MediaCard key={c.id} blockedReason={reason} title={c.title} cover={c.cover} score={c.score}
+                  badge={cardBadge} badgeTone={showUnwatched ? "update" : "default"}
+                  subtitle={showEpisodeRow ? undefined : tagLine}
                   progress={formatWatchProgress(progress, latestCount, c.is_finished)}
                   selectionMode={selectionMode} selected={selectedIds.includes(c.id)} onLongPress={() => beginSelection(c.id)}
                   onOpen={() => {
@@ -1000,6 +993,13 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
                       title: tab === "fav" ? tr("我的收藏") : tr("观看历史"), startEp: resume.startEp, startTime: resume.startTime,
                     });
                   }} />;
+                if (!showEpisodeRow) return card;
+                return <div key={c.id} className="min-w-0">
+                  {card}
+                  <FavoriteEpisodeRow tags={tagLine} title={c.title} episode={labels.episodes[c.id]} editable={active && !selectionMode}
+                    label={typeof userLabel === "number" ? favoriteLabelName(labels.names, userLabel) : undefined}
+                    onSave={episode => saveManualEpisode(c.id, episode)} />
+                </div>;
               })}
             </div>
           ) : filterFailedIds.length ? (

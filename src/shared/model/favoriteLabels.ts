@@ -2,7 +2,7 @@ export const FAVORITE_LABEL_COUNT = 6;
 export const FAVORITE_LABEL_LENGTH = 20;
 const FAVORITE_LABELS_KEY_PREFIX = "hghubx_favorite_labels_v1:";
 
-export type FavoriteLabels = { names: string[]; assignments: Record<number, number> };
+export type FavoriteLabels = { names: string[]; assignments: Record<number, number>; episodes: Record<number, number> };
 export type FavoriteLabelFilter = "all" | "untagged" | number;
 
 export function favoriteLabelsKey(sourceId: string | null, accountKey: string): string {
@@ -23,7 +23,14 @@ export function readFavoriteLabels(key: string): FavoriteLabels {
       assignments[id] = slot;
     }
   }
-  return { names, assignments };
+  const episodes: FavoriteLabels["episodes"] = {};
+  for (const [key, episode] of Object.entries(stored?.episodes ?? {})) {
+    const id = Number(key);
+    if (Number.isSafeInteger(id) && id > 0 && Number.isInteger(episode) && episode >= 1 && episode <= 999) {
+      episodes[id] = episode;
+    }
+  }
+  return { names, assignments, episodes };
 }
 
 /** Same-account trusted-line rebase follows the account bucket without losing older local labels. */
