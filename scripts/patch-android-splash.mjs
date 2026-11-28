@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const res = join(root, "src-tauri", "gen", "android", "app", "src", "main", "res");
+const personalApk = process.env.GITHUB_REPOSITORY?.toLowerCase() === "prlei/hghubx-bate"
+  && process.env.GITHUB_REF_NAME === "codex/personal-android";
 
 if (!existsSync(res)) {
   console.log("[splash] Android 跳过：gen/android 还没生成（先跑 tauri android init）");
@@ -132,6 +134,9 @@ const manifestPath = join(root, "src-tauri", "gen", "android", "app", "src", "ma
 if (existsSync(manifestPath)) {
   const manifestRaw = readFileSync(manifestPath, "utf8");
   let updatedManifest = manifestRaw;
+  if (personalApk) {
+    updatedManifest = updatedManifest.replace(/android:label="@string\/(?:app_name|main_activity_title)"/g, 'android:label="HGhubX Bate"');
+  }
   if (!/android:scheme\s*=\s*["']hghubx["']/.test(updatedManifest)) {
     const deepLinkFilter = `
             <intent-filter>
@@ -433,6 +438,13 @@ if (existsSync(gradlePath)) {
 
   const gradleRaw = readFileSync(gradlePath, "utf8");
   let gradleNext = gradleRaw;
+  if (personalApk) {
+    const applicationId = /^([ \t]*applicationId[ \t]*=[ \t]*)"com\.hghubx\.app(?:\.bate)?"[ \t]*$/m;
+    if (!applicationId.test(gradleNext)) fail(gradlePath, "个人版找不到标准 Android applicationId");
+    // 改安装 ID，保留 Tauri JNI 和 MainActivity 使用的 Kotlin namespace。
+    gradleNext = gradleNext.replace(applicationId, '$1"com.hghubx.app.bate"');
+    console.log("[splash] Android 个人版安装 ID：com.hghubx.app.bate");
+  }
   if (!gradleNext.includes("// hghubx-size-opt")) {
     if (!/\bresourceConfigurations\b/.test(gradleNext)) {
       const dcMatch = gradleNext.match(/\bdefaultConfig\s*\{/);
@@ -506,9 +518,9 @@ if (existsSync(gradlePath)) {
 `;
       gradleNext = gradleNext.slice(0, closeIdx) + packagingBlock + gradleNext.slice(closeIdx);
     }
-    if (gradleNext !== gradleRaw) {
-      writeFileSync(gradlePath, gradleNext);
-    }
+  }
+  if (gradleNext !== gradleRaw) {
+    writeFileSync(gradlePath, gradleNext);
   }
   console.log("[splash] Android 构建体积优化（R8 资源裁剪 / 语言筛选 / .so 压缩 / ProGuard keep）已写入 build.gradle.kts");
 }

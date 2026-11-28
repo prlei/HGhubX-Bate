@@ -89,6 +89,7 @@ ad-hoc 签名都不应进入仓库或本机脚本输出。
      （正式发布编 `aarch64 armv7 x86_64`，`quick` 编 `aarch64 armv7`，显式 `android-arm64` 仅编 `aarch64`），
      按 ABI 产出并用 secrets 中的 keystore `apksigner` 签名，文件名为 `HGhubX_<version>_<abi>.apk`；
      随后 `aapt2 dump badging` 打印实际 `versionCode`。
+   - 个人 fork `prlei/HGhubX-Bate` 的 `codex/personal-android` 分支复用标准版 Android job。选择 `android-arm64` 并将 `tag` 留空可获得可并装的 `HGhubX Bate` APK。启动屏补丁在该仓库与分支的构建中设置个人安装 ID `com.hghubx.app.bate` 和桌面显示名称。Kotlin 命名空间沿用标准版，签名由 fork 的 Actions secrets 提供。
    - macOS：`quick` 只编 arm64；正式发布编 universal，产物 `HGhubX_<version>_universal.dmg`
      （quick 为 `_arm64.dmg`），ad-hoc 签名。
    - iOS：`pnpm tauri ios init --ci`，用 PlistBuddy 补横竖屏与相机权限（同时由 `Info.ios.plist` 提供本地网络权限与 `hghubx://` 深链），再跑
