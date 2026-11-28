@@ -432,10 +432,11 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     };
   }, [active, selectionMode, tab]);
   const limitKey = tab === "history" ? "history" : showingPosts ? "favPost" : "favVideo";
+  const historyById = useMemo(() => new Map(history.map(row => [row.id, row])), [history]);
   const favoriteUnwatchedCount = (id: number, detail: Detail) =>
-    unwatchedEpisodeCount(detail, history.find(h => h.id === id));
+    unwatchedEpisodeCount(detail, historyById.get(id));
   const favoriteWatchStateOf = (id: number, detail: Detail) =>
-    favoriteWatchState(detail, history.find(h => h.id === id));
+    favoriteWatchState(detail, historyById.get(id));
   const filteredFavIds = useMemo(
     () => (refreshFavorites
       ? filterFavoriteVideoIds(favs, videoCache, favFilter, favSeriesFilter, favoriteWatchStateOf)
@@ -474,7 +475,20 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     favFilter !== "all" ? `${activeFavoriteFilterLabel} ${activeFavoriteFilterCount}` : "",
     favSeriesFilter !== "all" ? `${activeSeriesFilterLabel} ${activeSeriesFilterCount}` : "",
   ].filter(Boolean).join(" · ");
-  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : filteredFavIds;
+  const catchUpById = new Map<number, number>();
+  if (refreshFavorites) {
+    for (const id of filteredFavIds) {
+      const detail = videoCache[id];
+      const progress = historyById.get(id);
+      if (!detail || !progress || blockReason(detail.tags)) continue;
+      const remaining = unwatchedEpisodeCount(detail, progress);
+      if (remaining > 0) catchUpById.set(id, remaining);
+    }
+  }
+  const orderedFavorites = catchUpById.size
+    ? [...catchUpById.keys(), ...filteredFavIds.filter(id => !catchUpById.has(id))]
+    : filteredFavIds;
+  const ids = tab === "history" ? history.map((h) => h.id) : showingPosts ? postFavs : orderedFavorites;
   const visibleIds = ids.slice(0, limits[limitKey]);
   const hasMore = visibleIds.length < ids.length;
   const videoCards = !showingPosts ? visibleIds.map(id => videoCache[id]).filter((card): card is Detail => !!card) : [];
@@ -495,7 +509,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const favoriteSyncFailed = favoriteStateUnknown && !accountSync.busy;
   const syncingFavorites = favoriteStateUnknown && !favoriteSyncFailed;
   /** 观看记录里这条的进度（我的收藏与观看历史共享） */
-  const progressOf = (id: number) => history.find((h) => h.id === id);
+  const progressOf = (id: number) => historyById.get(id);
 
   useEffect(() => {
     if (!favs.length) return;
@@ -915,11 +929,13 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 const unwatchedLeft = tab === "fav" ? favoriteUnwatchedCount(c.id, c) : 0;
                 const tagLine = c.tags?.slice(0, 2).join(" · ");
                 const episodeTotal = latestCount || c.episode_count;
-                const cardBadge = tab === "fav" && favFilter === "watching"
-                  ? tr("未看 {0} 集", unwatchedLeft)
-                  : c.is_finished ? tr("全 {0} 集", episodeTotal) : tr("更新至 {0} 集", episodeTotal);
+                const catchUpCount = catchUpById.get(c.id);
+                const showUnwatched = tab === "fav" && favFilter === "watching";
+                const cardBadge = catchUpCount ? tr("可追 {0} 集", catchUpCount)
+                  : showUnwatched ? tr("未看 {0} 集", unwatchedLeft)
+                    : c.is_finished ? tr("全 {0} 集", episodeTotal) : tr("更新至 {0} 集", episodeTotal);
                 return <MediaCard key={c.id} blockedReason={reason} title={c.title} cover={c.cover} score={c.score}
-                  badge={cardBadge} badgeTone={tab === "fav" && favFilter === "watching" ? "update" : "default"}
+                  badge={cardBadge} badgeTone={catchUpCount ? "catch-up" : showUnwatched ? "update" : "default"}
                   subtitle={tagLine}
                   progress={formatWatchProgress(progress, latestCount, c.is_finished)}
                   selectionMode={selectionMode} selected={selectedIds.includes(c.id)} onLongPress={() => beginSelection(c.id)}

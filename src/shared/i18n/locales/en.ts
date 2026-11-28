@@ -1,4 +1,5 @@
 const en: Record<string, string> = {
+  "可追 {0} 集": "{0} more to watch",
   " · 全{0}集": " · {0} Eps Total",
   " · 已屏蔽": " · Blocked",
   " · 标签过长": " · Tag too long",
