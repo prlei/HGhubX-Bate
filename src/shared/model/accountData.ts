@@ -4,6 +4,7 @@ import type { AccountHistoryItem, AccountIdentity, AccountInteractions, User } f
 import type { WatchProgress } from "./store";
 import { autoLineEnabled, pickLine, waitForPendingLinePick } from "../network/autoLine";
 import { tr } from "../i18n";
+import { rebaseFavoriteLabels } from "./favoriteLabels";
 
 type Kind = "video" | "post";
 export type GuestData = {
@@ -352,6 +353,9 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
     // 同一账号同一线路的重复 boot（切线后 rebase 成功）不重置 generation/同步状态。
     const s = state.current!;
     if (user && s.user && s.user.id === user.id && s.origin === origin) return;
+    if (user && s.user && s.user.id === user.id && origin) {
+      rebaseFavoriteLabels(s.key, JSON.stringify([origin, user.id]));
+    }
     setUser(user, origin);
   }, [setUser]);
   const logout = useCallback(async () => {

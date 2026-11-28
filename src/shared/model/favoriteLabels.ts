@@ -1,11 +1,12 @@
 export const FAVORITE_LABEL_COUNT = 6;
 export const FAVORITE_LABEL_LENGTH = 20;
+const FAVORITE_LABELS_KEY_PREFIX = "hghubx_favorite_labels_v1:";
 
 export type FavoriteLabels = { names: string[]; assignments: Record<number, number> };
 export type FavoriteLabelFilter = "all" | "untagged" | number;
 
 export function favoriteLabelsKey(sourceId: string | null, accountKey: string): string {
-  return `hghubx_favorite_labels_v1:${JSON.stringify([sourceId, accountKey])}`;
+  return `${FAVORITE_LABELS_KEY_PREFIX}${JSON.stringify([sourceId, accountKey])}`;
 }
 
 export function readFavoriteLabels(key: string): FavoriteLabels {
@@ -23,4 +24,21 @@ export function readFavoriteLabels(key: string): FavoriteLabels {
     }
   }
   return { names, assignments };
+}
+
+/** Same-account trusted-line rebase follows the account bucket without losing older local labels. */
+export function rebaseFavoriteLabels(fromAccountKey: string, toAccountKey: string): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(FAVORITE_LABELS_KEY_PREFIX)) continue;
+      let scope: unknown;
+      try { scope = JSON.parse(key.slice(FAVORITE_LABELS_KEY_PREFIX.length)); } catch { continue; }
+      if (!Array.isArray(scope) || scope[1] !== fromAccountKey || (scope[0] !== null && typeof scope[0] !== "string")) continue;
+      const targetKey = favoriteLabelsKey(scope[0], toAccountKey);
+      const saved = localStorage.getItem(key);
+      if (saved === null || localStorage.getItem(targetKey) !== null) continue;
+      localStorage.setItem(targetKey, saved);
+      if (localStorage.getItem(targetKey) === saved) localStorage.removeItem(key);
+    }
+  } catch { /* 写入失败时保留原线路的数据 */ }
 }

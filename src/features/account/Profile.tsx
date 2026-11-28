@@ -19,7 +19,7 @@ import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { registerOverlayBack } from "../../shared/lib/back";
 import TvQrSyncModal from "../settings/TvQrSyncModal";
 import FavoriteLabelsDialog, { favoriteLabelName, type FavoriteLabelsMode } from "./FavoriteLabelsDialog";
-import { favoriteLabelsKey, readFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "./favoriteLabels";
+import { favoriteLabelsKey, readFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "../../shared/model/favoriteLabels";
 
 /* Account changes discard cached details synchronously, before another account can paint. */
 export default function Profile({ wide, active = true }: { wide: boolean; active?: boolean }) {

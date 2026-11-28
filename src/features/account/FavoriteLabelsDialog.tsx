@@ -2,7 +2,7 @@ import { useState } from "react";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
 import { Modal } from "../../shared/ui/ui";
-import { FAVORITE_LABEL_LENGTH, type FavoriteLabelFilter } from "./favoriteLabels";
+import { FAVORITE_LABEL_LENGTH, type FavoriteLabelFilter } from "../../shared/model/favoriteLabels";
 
 export type FavoriteLabelsMode = "filter" | "assign" | "rename";
 
