@@ -20,19 +20,19 @@ import { registerOverlayBack } from "../../shared/lib/back";
 import TvQrSyncModal from "../settings/TvQrSyncModal";
 import FavoriteEpisodeRow from "./FavoriteEpisodeRow";
 import FavoriteLabelsDialog, { favoriteLabelName, type FavoriteLabelsMode } from "./FavoriteLabelsDialog";
-import { favoriteLabelsKey, readFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "../../shared/model/favoriteLabels";
+import { favoriteLabelsKey, loadFavoriteLabels, type FavoriteLabelFilter, type FavoriteLabels } from "../../shared/model/favoriteLabels";
 
 /* Account changes discard cached details synchronously, before another account can paint. */
 export default function Profile({ wide, active = true }: { wide: boolean; active?: boolean }) {
-  const { accountKey, accountScope, activeSource, lineEpoch } = useStore();
-  const labelsKey = favoriteLabelsKey(activeSource?.id ?? null, accountKey);
+  const { user, accountScope, activeSource, lineEpoch } = useStore();
+  const labelsKey = favoriteLabelsKey(activeSource?.id ?? null, user?.id ?? null);
   return <ProfileContent key={JSON.stringify([accountScope, lineEpoch, labelsKey])} wide={wide} active={active} labelsKey={labelsKey} />;
 }
 
 function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: boolean; labelsKey: string }) {
   const { blockReason } = useContentPreferences();
   const {
-    user, setLoginOpen, logout, history, favs, postFavs, favEpCounts,
+    accountKey, activeSource, user, setLoginOpen, logout, history, favs, postFavs, favEpCounts,
     seedFavoriteEpisodes, ackFavoriteEpisodes, setCollected, toast,
     clearHistory, removeHistory, push, accountSync, syncAccount, accountGeneration,
     capabilities, setTab: setAppTab,
@@ -42,7 +42,7 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
   const [favKind, setFavKind] = useState<"video" | "post">("video");
   const [favFilter, setFavFilter] = useState<FavoriteWatchFilter>("all");
   const [favSeriesFilter, setFavSeriesFilter] = useState<FavoriteSeriesFilter>("all");
-  const [labels, setLabels] = useState(() => readFavoriteLabels(labelsKey));
+  const [labels, setLabels] = useState(() => loadFavoriteLabels(activeSource?.id ?? null, user?.id ?? null, accountKey));
   const [labelFilter, setLabelFilter] = useState<FavoriteLabelFilter>("all");
   const [labelsMode, setLabelsMode] = useState<FavoriteLabelsMode | null>(null);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
@@ -662,7 +662,9 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
     const episodes = { ...labels.episodes };
     if (episode === undefined) delete episodes[id];
     else episodes[id] = episode;
-    return saveLabels({ ...labels, episodes });
+    const alternatives = { ...labels.alternatives };
+    delete alternatives[id];
+    return saveLabels({ ...labels, episodes, alternatives });
   };
   const assignLabel = (slot: number | null) => {
     const assignments = { ...labels.assignments };
@@ -1010,7 +1012,7 @@ function ProfileContent({ wide, active, labelsKey }: { wide: boolean; active: bo
                 return <div key={c.id} className="min-w-0">
                   {card}
                   <FavoriteEpisodeRow tags={tagLine} title={c.title} episode={labels.episodes[c.id]} editable={active && !selectionMode}
-                    hasNewEpisodes={newEpisodeIds.has(c.id)}
+                    alternatives={labels.alternatives?.[c.id]} hasNewEpisodes={newEpisodeIds.has(c.id)}
                     label={typeof userLabel === "number" ? favoriteLabelName(labels.names, userLabel) : undefined}
                     onSave={episode => saveManualEpisode(c.id, episode)} />
                 </div>;

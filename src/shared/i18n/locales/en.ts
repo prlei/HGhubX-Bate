@@ -1,4 +1,5 @@
 const en: Record<string, string> = {
+  "其他线路的旧记录": "Previous records from other lines",
   "记集数": "Record episode",
   "为《{0}》记集数": "Record episode for “{0}”",
   "《{0}》看到第几集？": "Which episode of “{0}” have you reached?",

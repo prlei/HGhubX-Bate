@@ -1,17 +1,16 @@
 export const FAVORITE_LABEL_COUNT = 6;
 export const FAVORITE_LABEL_LENGTH = 20;
-const FAVORITE_LABELS_KEY_PREFIX = "hghubx_favorite_labels_v1:";
+const LEGACY_PREFIX = "hghubx_favorite_labels_v1:";
 
-export type FavoriteLabels = { names: string[]; assignments: Record<number, number>; episodes: Record<number, number> };
+export type FavoriteLabels = { names: string[]; assignments: Record<number, number>; episodes: Record<number, number>; alternatives?: Record<number, number[]> };
 export type FavoriteLabelFilter = "all" | "untagged" | number;
 
-export function favoriteLabelsKey(sourceId: string | null, accountKey: string): string {
-  return `${FAVORITE_LABELS_KEY_PREFIX}${JSON.stringify([sourceId, accountKey])}`;
+export function favoriteLabelsKey(sourceId: string | null, userId: number | null): string {
+  return `hghubx_favorite_labels_v2:${JSON.stringify([sourceId, userId ?? "guest"])}`;
 }
 
-export function readFavoriteLabels(key: string): FavoriteLabels {
-  let stored: Partial<FavoriteLabels> | null = null;
-  try { stored = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* 读取失败时保留原值 */ }
+function decode(raw: string | null): FavoriteLabels {
+  const stored: Partial<FavoriteLabels> | null = JSON.parse(raw ?? "null");
   const names = Array.from({ length: FAVORITE_LABEL_COUNT }, (_, index) => {
     const value = stored?.names?.[index];
     return typeof value === "string" ? value.trim().slice(0, FAVORITE_LABEL_LENGTH) : "";
@@ -30,22 +29,48 @@ export function readFavoriteLabels(key: string): FavoriteLabels {
       episodes[id] = episode;
     }
   }
-  return { names, assignments, episodes };
+  return { names, assignments, episodes, alternatives: stored?.alternatives };
 }
 
-/** Same-account trusted-line rebase follows the account bucket without losing older local labels. */
-export function rebaseFavoriteLabels(fromAccountKey: string, toAccountKey: string): void {
+export function loadFavoriteLabels(sourceId: string | null, userId: number | null, accountKey: string): FavoriteLabels {
+  const key = favoriteLabelsKey(sourceId, userId);
+  let merged = decode(null);
   try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(FAVORITE_LABELS_KEY_PREFIX)) continue;
-      let scope: unknown;
-      try { scope = JSON.parse(key.slice(FAVORITE_LABELS_KEY_PREFIX.length)); } catch { continue; }
-      if (!Array.isArray(scope) || scope[1] !== fromAccountKey || (scope[0] !== null && typeof scope[0] !== "string")) continue;
-      const targetKey = favoriteLabelsKey(scope[0], toAccountKey);
-      const saved = localStorage.getItem(key);
-      if (saved === null || localStorage.getItem(targetKey) !== null) continue;
-      localStorage.setItem(targetKey, saved);
-      if (localStorage.getItem(targetKey) === saved) localStorage.removeItem(key);
+    const saved = localStorage.getItem(key);
+    if (saved !== null) return decode(saved);
+    const preferred = LEGACY_PREFIX + JSON.stringify([sourceId, accountKey]);
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(LEGACY_PREFIX)).sort();
+    for (const oldKey of [preferred, ...keys.filter(k => k !== preferred)]) {
+      const raw = localStorage.getItem(oldKey);
+      if (raw === null) continue;
+      let old: FavoriteLabels;
+      try {
+        const scope = JSON.parse(oldKey.slice(LEGACY_PREFIX.length));
+        if (!Array.isArray(scope) || scope[0] !== sourceId) continue;
+        if (userId === null) {
+          if (scope[1] !== "guest") continue;
+        } else {
+          const account = JSON.parse(scope[1]);
+          if (!Array.isArray(account) || account[1] !== userId) continue;
+        }
+        old = decode(raw);
+      } catch { continue; }
+      merged.names = merged.names.map((name, i) => name || old.names[i]);
+      merged.assignments = { ...old.assignments, ...merged.assignments };
+      for (const [idText, episode] of Object.entries(old.episodes)) {
+        const id = Number(idText);
+        const current = merged.episodes[id];
+        if (current === undefined) merged.episodes[id] = episode;
+        else if (current !== episode) {
+          const alternatives = merged.alternatives ??= {};
+          const options = alternatives[id] ??= [];
+          if (!options.includes(episode)) options.push(episode);
+        }
+      }
     }
-  } catch { /* 写入失败时保留原线路的数据 */ }
+    if (merged.names.some(Boolean) || Object.keys(merged.assignments).length || Object.keys(merged.episodes).length) {
+      localStorage.setItem(key, JSON.stringify(merged));
+    }
+  } catch { /* Keep all legacy keys available when storage cannot be read or written. */ }
+  return merged;
 }
